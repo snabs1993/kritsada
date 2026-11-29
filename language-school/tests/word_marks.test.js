@@ -22,7 +22,7 @@ let nav=0; const open=(pg,h)=>pg.goto(APP+'?n='+(++nav)+h);
   await open(p,'#review');
   const hardHead=(await p.textContent('h2.h3')).trim(); if(!/คำยากของฉัน 1 คำ/.test(hardHead)) bad('hard section header: '+hardHead);
   const startTxt=(await p.textContent('[data-act="rv-start"]')).trim(); console.log('start button:',startTxt,'| hard:',hardHead);
-  await p.click('[data-act="rv-start"]');
+  await p.click('[data-act="rv-style"][data-v="flip"]'); await p.click('[data-act="rv-start"]');
   const seen=[]; let easyFromCard=null; for(let i=0;i<20&&await p.locator('.review-card').count();i++){const k=(await p.textContent('.review-card .flash-word').catch(()=>'')).trim(); seen.push(k);
     if(!easyFromCard&&k!==first){easyFromCard=k; await p.click('[data-act="rv-easy"]'); continue}   // easy straight from the card, before revealing (not the hard word: easy clears hard)
     await p.click('[data-act="rv-reveal"]'); await p.click('[data-act="rv-grade"][data-g="2"]')}
@@ -30,7 +30,7 @@ let nav=0; const open=(pg,h)=>pg.goto(APP+'?n='+(++nav)+h);
   w=await words(); if(!easyFromCard||!w[easyFromCard].easy) bad('rv-easy did not mark '+easyFromCard);
   if(!w[first].hard) bad('hard mark lost during review');
   // review only the hard words
-  await open(p,'#review'); await p.click('[data-act="rv-hard"]');
+  await open(p,'#review'); await p.click('[data-act="rv-style"][data-v="flip"]'); await p.click('[data-act="rv-hard"]');
   const hk=(await p.textContent('.review-card .flash-word')).trim(); if(hk!==first) bad('hard review showed '+hk);
   // undo both marks from the word list
   await open(p,'#review'); await p.click('[data-act="fold"][data-k="bank"]');

@@ -56,7 +56,7 @@ let nav=0; const open=(pg,h)=>pg.goto(URL+'?n='+(++nav)+h);
   await open(p,'#review'); console.log('decks:', await p.locator('.deck').count());
   await p.click('[data-act="fold"][data-k="decks"]'); await p.click('[data-act="deck-add"][data-id="phrasal"]'); await p.fill('#aw-en','serendipity'); await p.fill('#aw-th','ความบังเอิญที่ดี'); await p.click('form[data-form="addword"] button');
   console.log('word bank rows:', await p.locator('.section table tbody tr').count());
-  await p.click('[data-act="rv-start"]'); for(let i=0;i<3;i++){ await p.click('[data-act="rv-reveal"]'); await p.click('[data-act="rv-grade"][data-g="2"]'); }
+  await p.click('[data-act="rv-style"][data-v="flip"]'); await p.click('[data-act="rv-start"]'); for(let i=0;i<3;i++){ await p.click('[data-act="rv-reveal"]'); await p.click('[data-act="rv-grade"][data-g="2"]'); }
   await open(p,''); console.log('home goals:', (await p.textContent('.daily .goals')).replace(/\s+/g,' '));
   await p.screenshot({path:OUT+'home-daily.png',fullPage:false});
   const m=await b.newPage({viewport:{width:390,height:844}}); m.on('pageerror',e=>errs.push('m:'+e));

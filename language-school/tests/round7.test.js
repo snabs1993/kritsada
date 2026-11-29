@@ -33,7 +33,7 @@ const URL=APP+''; let nav=0; const open=(pg,h)=>pg.goto(URL+'?n='+(++nav)+h);
   await open(p,'#home'); console.log('home goal:', (await p.textContent('.goal-card')).replace(/\s+/g,' '));
   // review typing mode
   await p.evaluate(()=>{const s=JSON.parse(localStorage.getItem('eng-class-v1')); s.words={"hello":{b:0,due:0},"name":{b:0,due:0}}; localStorage.setItem('eng-class-v1',JSON.stringify(s))});
-  await open(p,'#review'); await p.click('[data-act="rv-start"]'); await p.click('[data-act="rv-mode"]');
+  await open(p,'#review'); await p.click('[data-act="rv-style"][data-v="flip"]'); await p.click('[data-act="rv-start"]'); await p.click('[data-act="rv-mode"]');
   const th=await p.textContent('.flash-th'); console.log('typing prompt:', th, '| masked:', (await p.locator('.flash-ex').textContent().catch(()=>'')).slice(0,60));
   const ans=await p.evaluate(()=>0); await p.fill('#rv-in','hello'); await p.press('#rv-in','Enter');
   console.log('typed fb:', (await p.textContent('.feedback')).replace(/\s+/g,' '));
