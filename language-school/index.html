@@ -622,6 +622,26 @@ body{margin:0}
 .sp-ok{color:var(--green);font-weight:600}
 .sp-mic.on{background:var(--red);border-color:var(--red);color:#fff}
 .sp-self{margin-top:14px;display:flex;flex-direction:column;gap:6px}.sp-self .row{gap:8px;flex-wrap:wrap}
+/* word review quiz */
+.rvq-top{display:flex;align-items:center;gap:10px}.rvq-top .bar{flex:1;margin:0}
+.rvq-flash{text-align:center}
+.rvq-th{font-size:26px;font-weight:600;line-height:1.35;margin-top:4px}
+.rvq-gap{font-size:20px;line-height:1.5;margin:6px 0 4px}
+.rvq-ear{display:flex;flex-direction:column;align-items:center;gap:8px;margin:6px 0}
+.rvq-ear .say{width:72px;height:72px}.rvq-ear .say svg{width:30px;height:30px}
+.rvq-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+.rvq-o{font:inherit;font-size:16px;line-height:1.35;text-align:left;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;min-height:60px;cursor:pointer}
+.rvq-o:hover:not([disabled]){background:var(--surface-hi)}
+.rvq-o.ok{border-color:var(--green);background:var(--green-soft);color:var(--green);font-weight:600}
+.rvq-o.no{border-color:var(--red);background:var(--red-soft);color:var(--red)}
+.rvq-o[disabled]{cursor:default}
+.rvq-card{text-align:left;margin-top:12px;padding:12px 14px;border-radius:14px;background:var(--paper-2)}
+.rvq-w{font-weight:700;font-size:18px}
+.rvq-tools{justify-content:center;gap:6px;margin-top:12px}
+.rvq .feedback{margin-top:14px}
+.srs-btns{grid-template-columns:repeat(4,1fr)}
+.srs-btns .btn{padding:8px 4px}
+@media (max-width:420px){.rvq-opts{grid-template-columns:1fr}}
 /* touch screens: bigger speaker buttons, hide the tab bar while the keyboard is up */
 @media (pointer:coarse){.say,.mic{width:42px;height:42px}.mic svg{width:19px;height:19px}.say svg{width:19px;height:19px}.msg .say{width:34px;height:34px}.opt{padding:15px 16px}.tl{padding:10px 16px}}
 @media (max-width:1100px){body:has(textarea:focus,input:focus) .nav{display:none}body:has(textarea:focus,input:focus) main{padding-bottom:24px}}
@@ -7490,6 +7510,33 @@ function wordMarks(k,small){const s=S.words[k]||{};const c=small?"btn btn-sm btn
   return '<button class="'+c+'" data-act="w-hard" data-w="'+esc(k)+'" aria-pressed="'+!!s.hard+'">'+(s.hard?"★ คำยากแล้ว":"☆ เก็บเป็นคำยาก")+'</button>'
     +'<button class="'+c+'" data-act="w-easy" data-w="'+esc(k)+'" aria-pressed="'+!!s.easy+'">'+(s.easy?"↩ เอากลับมาทบทวน":"ง่ายไป ไม่ต้องเอามาอีก")+'</button>'}
 const INT=[0,1,2,4,7,15,30];
+// Anki-style spacing (SM-2) for words and saved sentences. Each card keeps an interval in days (ivl) and an ease (ef,
+// starts at 2.5). Again: back to today and the card gets harder; Hard: interval x1.2; Good: interval x ease
+// (first steps 1 then 3 days); Easy: interval x ease x1.3 and the card gets easier. Cards are due at the start of their
+// day, with a little fuzz so words learnt together do not all come back on the same day. b (0-6) is kept as a
+// mastery level derived from the interval, for the word bank, badges and the quiz.
+function srsIvl(c){return c.ivl!=null?c.ivl:(c.b?INT[Math.min(c.b,6)]:0)}
+function srsPlan(c,g){
+  let ef=c.ef||2.5; const ivl=srsIvl(c);
+  if(g===0) return {ef:Math.max(1.3,ef-0.2),ivl:0};
+  if(g===1) return {ef:Math.max(1.3,ef-0.15),ivl:Math.max(1,Math.round(ivl*1.2))};
+  if(g===2) return {ef,ivl:ivl<1?1:ivl<2?3:Math.max(ivl+1,Math.round(ivl*ef))};
+  ef+=0.15; return {ef,ivl:ivl<1?4:Math.max(ivl+2,Math.round(ivl*ef*1.3))};
+}
+function srsApply(c,g){
+  const p=srsPlan(c,g), now=Date.now(); let ivl=p.ivl;
+  if(ivl>=3) ivl=Math.max(2,Math.round(ivl*(0.94+Math.random()*0.12)));
+  c.ef=p.ef; c.ivl=ivl; c.seen=now;
+  const d=new Date(); d.setHours(0,0,0,0);
+  c.due=ivl?new Date(d.getFullYear(),d.getMonth(),d.getDate()+ivl).getTime():now;
+  c.b=ivl<1?0:ivl<3?1:ivl<7?2:ivl<14?3:ivl<30?4:ivl<90?5:6;
+  if(g>0) delete c.fresh;
+}
+function srsWhen(days){return days<1?"วันนี้":days<30?"อีก "+days+" วัน":days<365?"อีก "+Math.round(days/30)+" เดือน":"อีก "+(Math.round(days/36.5)/10)+" ปี"}
+function srsBtns(act,c){
+  const lab=["อีกครั้ง","ยาก","ดี","ง่าย"];
+  return '<div class="grade-btns srs-btns">'+lab.map((t,g)=>'<button class="btn'+(g===2?' btn-primary':'')+'" data-act="'+act+'" data-g="'+g+'">'+t+'<small'+(g===2?' style="color:inherit;opacity:.8"':'')+'>'+srsWhen(srsPlan(c,g).ivl)+'</small></button>').join("")+'</div>';
+}
 
 /* ---------- speech ---------- */
 const Speech={
@@ -15612,7 +15659,7 @@ function sentCardHTML(){
    +'<div class="row" style="justify-content:center;gap:6px;margin-bottom:6px"><button class="btn btn-sm btn-ghost" data-act="st-hard" data-en="'+esc(k)+'" aria-pressed="'+!!s.hard+'">'+(s.hard?"★ ประโยคยากแล้ว":"☆ เก็บเป็นประโยคยาก")+'</button><button class="btn btn-sm btn-ghost" data-act="st-easy-now">ง่ายไป ไม่ต้องเอามาอีก</button></div>'
    +(SR.revealed
      ?'<p class="sent-en" lang="en">'+esc(k)+'</p><div class="row" style="justify-content:center">'+sayBtn(k)+'</div>'+(s.th?'<p class="sent-th">'+esc(s.th)+'</p>':'')
-      +'<div class="grade-btns"><button class="btn" data-act="st-grade" data-g="0">จำไม่ได้<small>เจออีกรอบวันนี้</small></button><button class="btn" data-act="st-grade" data-g="1">พอจำได้<small>พรุ่งนี้</small></button><button class="btn btn-primary" data-act="st-grade" data-g="2">จำได้แม่น<small style="color:inherit;opacity:.8">อีก '+INT[Math.min(s.b+1,6)]+' วัน</small></button></div>'
+      +srsBtns("st-grade",s)
      :(s.th?'<p class="sent-th" style="font-size:20px;color:inherit">'+esc(s.th)+'</p><p class="muted" style="margin-top:12px">พูดหรือนึกประโยคภาษาอังกฤษในใจ แล้วกดดูคำตอบ</p>'
           :'<div class="row" style="justify-content:center;margin-top:8px">'+sayBtn(k,"ฟังประโยค")+'</div><p class="muted" style="margin-top:12px">ฟังแล้วนึกความหมาย แล้วกดดูคำตอบ</p>')
       +'<button class="btn btn-primary" style="margin-top:14px;width:100%" data-act="st-reveal">ดูคำตอบ</button>')
@@ -15640,7 +15687,7 @@ const STACT={
   "st-hardrun":()=>{SR={queue:shuffle(sentHard()),revealed:false,count:0};render();window.scrollTo(0,0)},
   "st-reveal":()=>{if(!SR) return; SR.revealed=true; render(); Speech.say(SR.queue[0])},
   "st-grade":t=>{if(!SR||!SR.queue.length) return; const g=+t.dataset.g, k=SR.queue.shift(), s=sentData()[k], now=Date.now();
-    if(s){if(g===0){s.b=0;s.due=now;SR.queue.push(k)} else if(g===1){s.b=Math.max(1,s.b);s.due=now+DAY} else {s.b=Math.min(s.b+1,6);s.due=now+INT[s.b]*DAY}}
+    if(s){srsApply(s,g); if(g===0) SR.queue.splice(Math.min(SR.queue.length,3),0,k)}
     SR.count++; SR.revealed=false; S.xp+=1; markDay(); save(); if(!SR.queue.length){SR=null; toast("ทบทวนประโยคเสร็จแล้ว เก่งมาก")} render()},
   "st-easy-now":()=>{if(!SR||!SR.queue.length) return; const k=SR.queue.shift(); sentEasy(k); SR.count++; SR.revealed=false; save(); if(!SR.queue.length) SR=null; render()},
   "st-hard":t=>{sentHardT(t.dataset.en); sentOpen=!SR; save(); render()},
@@ -17487,6 +17534,115 @@ const UXACT={
   jump:t=>{const h=[...document.querySelectorAll("#app h2, #app .fold-t b")].find(x=>x.textContent.indexOf(t.dataset.h)>=0); if(h) h.scrollIntoView({behavior:"smooth",block:"start"})}
 };
 
+/* ---------- word review as a quick quiz ---------- */
+// Instead of flip-and-grade, each card is a small question whose kind follows how well the word is known:
+// new words -> see the word or hear it and pick the meaning; known a little -> pick the English word from Thai or fill the
+// gap in the example; known well -> type it or say it. A right answer moves the word on (like "จำได้แม่น") and the next card
+// comes up by itself; a wrong one shows the answer with its example, and the word comes back later in the round.
+// S.settings.rvStyle "flip" keeps the old flip cards.
+if(window.EC_TEST) window.EC_TEST.rv=()=>R&&R.q?{k:R.q.k,ans:R.q.ans,kind:R.q.kind}:null;   // tests read the right answer
+const RVQ_KIND={mean:"เลือกความหมาย",listen:"ฟังแล้วเลือกความหมาย",pick:"เลือกคำภาษาอังกฤษ",cloze:"เติมคำในประโยค",type:"พิมพ์คำ",say:"พูดคำนี้"};
+const rvStyle=()=>S.settings.rvStyle==="flip"?"flip":"quiz";
+const rvHasGap=w=>!!w.ex&&new RegExp("\\b"+escRe(w.en)+"\\w*","i").test(w.ex);
+function rvOpts(k,field,n){   // the answer plus n words of the same kind whose meaning (or spelling) differs
+  const w=WORDS[k], val=x=>field==="th"?x.th:x.en, used=new Set([val(w).trim().toLowerCase()]);
+  const pool=shuffle(Object.keys(WORDS).filter(x=>x!==k&&WORDS[x].th&&(!w.pos||!WORDS[x].pos||WORDS[x].pos===w.pos)));
+  const out=[];
+  for(const x of pool){const v=val(WORDS[x]).trim(); if(!v||used.has(v.toLowerCase())) continue; used.add(v.toLowerCase()); out.push(v); if(out.length>=n) break}
+  const all=shuffle(out.concat([val(w).trim()])); return {opts:all,ans:all.indexOf(val(w).trim())};
+}
+function rvQuestion(k){
+  const w=WORDS[k], s=S.words[k], b=s.b||0, can=[];
+  if(w.th){
+    if(b<=1) can.push("mean","mean"); if(b<=2&&Speech.ok) can.push("listen"); if(b>=1) can.push("pick");
+    if(b>=2&&rvHasGap(w)) can.push("cloze","cloze"); if(b>=3) can.push("type"); if(b>=3&&STT.can()) can.push("say");
+  }
+  if(!can.length) return {k,kind:"type"};
+  const kind=can[Math.floor(Math.random()*can.length)];
+  const q={k,kind};
+  if(kind==="mean"||kind==="listen") Object.assign(q,rvOpts(k,"th",3));
+  if(kind==="pick"||kind==="cloze") Object.assign(q,rvOpts(k,"en",3));
+  return q;
+}
+function rvCur(){if(!R||!R.queue.length) return null; if(!R.q||R.q.k!==R.queue[0]){R.q=rvQuestion(R.queue[0]); R.q.shown=Date.now(); if(R.q.kind!=="type"&&R.q.kind!=="say"&&R.q.kind!=="cloze"&&R.q.kind!=="pick") setTimeout(()=>{if(R&&R.q&&R.q.k===R.queue[0]&&R.q.done==null) Speech.say(WORDS[R.q.k].en)},250)} return R.q}
+function rvQuizHTML(){
+  if(R.total==null){R.total=R.queue.length; R.right=0; R.missed=[]}
+  if(R.sum){
+    const miss=R.missed.filter((k,i,a)=>a.indexOf(k)===i);
+    return '<div class="review-card rvq"><div class="card rvq-sum"><p class="h3">จบรอบแล้ว</p><div class="stats" style="margin-top:12px;grid-template-columns:repeat(3,1fr)"><div><b>'+R.count+'</b><span>คำที่ทบทวน</span></div><div><b>'+R.right+'</b><span>ตอบถูกครั้งแรก</span></div><div><b>'+miss.length+'</b><span>คำที่ต้องระวัง</span></div></div>'
+      +(miss.length?'<p class="muted" style="margin-top:14px">คำที่ตอบผิดในรอบนี้ (จะวนกลับมาเร็วขึ้น)</p><ul class="deck-list">'+miss.map(k=>'<li>'+sayBtn(k)+'<span lang="en"><b>'+esc(k)+'</b></span><span class="muted">'+esc(WORDS[k].th)+'</span></li>').join("")+'</ul>':'<p style="margin-top:14px">ถูกทุกคำ เยี่ยมมาก!</p>')
+      +'<div class="row" style="margin-top:16px"><button class="btn btn-primary" data-act="rvq-done">เสร็จ</button><button class="btn" data-act="rv-extra">ทบทวนเพิ่มอีก 10 คำ</button></div></div></div>';
+  }
+  const q=rvCur(), w=WORDS[q.k], s=S.words[q.k], done=q.done!=null, pct=Math.round(R.count/Math.max(R.total,R.count+R.queue.length)*100);
+  let ask="";
+  if(q.kind==="mean") ask='<div class="flash-word" lang="en">'+esc(w.en)+'</div><div class="row" style="justify-content:center">'+sayBtn(w.en)+'</div>';
+  if(q.kind==="listen") ask='<div class="rvq-ear">'+sayBtn(w.en,"ฟังอีกครั้ง")+'<p class="muted">ฟังเสียงแล้วเลือกความหมาย</p></div>'+(done?'<div class="flash-word" lang="en">'+esc(w.en)+'</div>':'');
+  if(q.kind==="pick"||q.kind==="type"||q.kind==="say") ask='<div class="flash-th rvq-th">'+esc(w.th)+'</div>'+(w.pos?'<p class="muted mono" style="text-align:center">'+esc(w.pos)+'</p>':'');
+  if(q.kind==="cloze") ask='<p class="rvq-gap" lang="en">'+(done?esc(w.ex):rvMask(w))+'</p>'+(w.exTh?'<p class="muted" style="text-align:center">'+esc(w.exTh)+'</p>':'');
+  let ans="";
+  if(q.opts) ans='<div class="rvq-opts">'+q.opts.map((o,j)=>'<button class="rvq-o'+(done&&j===q.ans?' ok':'')+(done&&j===q.picked&&j!==q.ans?' no':'')+'" data-act="rvq-pick" data-j="'+j+'"'+(done?' disabled':'')+((q.kind==="pick"||q.kind==="cloze")?' lang="en"':'')+'>'+esc(o)+'</button>').join("")+'</div>';
+  if(q.kind==="type") ans=done?'':'<form class="rvq-type" data-form="rvq"><label class="sr" for="rvq-in">พิมพ์คำภาษาอังกฤษ</label><input id="rvq-in" class="dict-in" lang="en" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="พิมพ์คำภาษาอังกฤษ…"><div class="row" style="margin-top:10px;justify-content:center"><button class="btn btn-primary" type="submit">ตรวจ</button><button class="btn btn-ghost" type="button" data-act="rvq-skip">ไม่รู้ ดูเฉลย</button></div></form>';
+  if(q.kind==="say") ans=done?'':'<div class="row" style="justify-content:center;margin-top:14px"><button class="btn btn-primary sp-mic'+(q.listening?' on':'')+'" data-act="rvq-say">'+ICON.mic+(q.listening?'หยุดฟัง':'กดแล้วพูด')+'</button><button class="btn btn-ghost" data-act="rvq-skip">ไม่รู้ ดูเฉลย</button></div>'+(q.listening?'<p class="muted heard rvq-live" style="text-align:center" lang="en">'+esc(q.live||"")+'</p>':'');
+  const fb=!done?'':'<div class="feedback '+(q.done?'ok':'no')+'"><b>'+(q.done?(q.fast?'ถูก! เร็วมาก':'ถูกต้อง'):'ยังไม่ถูก')+'</b><span>'+(q.done?'เจอคำนี้อีกครั้ง'+srsWhen(s.ivl||0).replace(/^อีก/,'ใน'):'คำนี้จะกลับมาอีกครั้งในรอบนี้')+'</span>'+(q.typed!=null?'<span>คุณ'+(q.kind==="say"?'พูด':'พิมพ์')+': <span lang="en">'+esc(q.typed||"–")+'</span></span>':'')+'</div>'
+    +'<div class="rvq-card"><div class="row" style="gap:8px">'+sayBtn(w.en)+'<span class="rvq-w" lang="en">'+esc(w.en)+'</span><span class="muted">'+esc(w.th)+'</span></div>'
+    +(w.ex?'<p lang="en" style="margin-top:8px">'+esc(w.ex)+'</p>'+(w.exTh?'<p class="muted" style="font-size:14px">'+esc(w.exTh)+'</p>':''):'')+'</div>'
+    +'<div class="row" style="margin-top:14px;gap:8px">'+(q.done&&!q.easy?'<button class="btn" data-act="rvq-easy">ง่ายเกินไป · '+srsWhen(srsPlan(JSON.parse(q.prev),3).ivl)+'</button>':'')+'<button class="btn btn-primary rvq-next" style="flex:1" data-act="rvq-next">ต่อไป</button></div>';
+  return '<div class="review-card rvq"><div class="rvq-top"><div class="bar"><i style="width:'+pct+'%"></i></div><span class="muted">'+(R.count+1)+' / '+(R.count+R.queue.length)+'</span></div>'
+   +'<div class="row" style="justify-content:space-between;margin-top:10px"><span class="chip">'+RVQ_KIND[q.kind]+'</span>'+(R.combo>=3?'<span class="chip ok">ถูกติดกัน '+R.combo+' คำ</span>':'')+'</div>'
+   +'<div class="flash rvq-flash" style="margin-top:10px">'+ask+ans+fb
+   +'<div class="row rvq-tools"><button class="btn btn-sm btn-ghost" data-act="w-hard" data-w="'+esc(q.k)+'" aria-pressed="'+!!s.hard+'">'+(s.hard?"★ คำยากแล้ว":"☆ เก็บเป็นคำยาก")+'</button><button class="btn btn-sm btn-ghost" data-act="rv-easy">ง่ายไป ไม่ต้องเอามาอีก</button></div></div>'
+   +'<button class="btn btn-ghost" style="margin-top:12px" data-act="rv-end">พอแค่นี้ก่อน</button></div>';
+}
+function rvqAnswer(ok,typed){
+  const q=R.q; if(!q||q.done!=null) return;
+  q.done=!!ok; if(typed!=null) q.typed=typed; q.fast=ok&&Date.now()-q.shown<4000;
+  const k=q.k, s=S.words[k];
+  q.prev=JSON.stringify(s); srsApply(s,ok?2:0);
+  if(ok){if(!R.missed.includes(k)) R.right++; R.combo=(R.combo||0)+1} else {R.missed.push(k); R.combo=0}
+  S.xp+=ok?2:1; bump("review"); markDay(); save();
+  render(); Speech.say(WORDS[k].en);
+  if(ok){const tok=R.q; setTimeout(()=>{if(R&&R.q===tok&&tok.done&&!tok.hold&&route.name==="review") ACT["rvq-next"]()},q.kind==="type"||q.kind==="say"?1800:1400)}
+}
+function rvqNext(){
+  if(!R||!R.q||R.q.done==null) return;
+  const k=R.queue.shift(); if(!R.q.done) R.queue.splice(Math.min(R.queue.length,3+Math.floor(Math.random()*3)),0,k);   // a miss comes back a few cards later
+  R.count++; R.q=null;
+  if(!R.queue.length) R.sum=true;
+  render(); window.scrollTo(0,0);
+}
+const RVQACT={
+  "rvq-pick":t=>{const q=R&&R.q; if(!q||q.done!=null) return; q.picked=+t.dataset.j; rvqAnswer(q.picked===q.ans)},
+  "rvq-skip":()=>{if(R&&R.q){if(R.q.listening){R.q.listening=false; STT.stop()} rvqAnswer(false,"")}},
+  "rvq-next":()=>rvqNext(),
+  "rvq-easy":()=>{const q=R&&R.q; if(!q||!q.done||q.easy) return; const s=S.words[q.k]; Object.keys(s).forEach(x=>delete s[x]); Object.assign(s,JSON.parse(q.prev)); srsApply(s,3); q.easy=true; q.hold=true; save(); render()},
+  "rvq-done":()=>{R=null; render(); window.scrollTo(0,0)},
+  "rvq-say":async()=>{
+    const q=R&&R.q; if(!q||q.done!=null) return;
+    if(q.listening){q.listening=false; STT.stop(); return}
+    Speech.stop(); if(!(await STT.ready())){toast("ใช้ไมค์ไม่ได้ ลองพิมพ์แทน"); q.kind="type"; render(); return}
+    q.listening=true; q.live=""; render();
+    let heard=""; const w=WORDS[q.k];
+    try{heard=await STT.listenLong({maxMs:12000,hints:[w.en],done:x=>align(pronWords(w.en),pronWords(x),wordClose).every(Boolean),onPartial:x=>{q.live=x; const el=document.querySelector(".rvq-live"); if(el) el.textContent=x}})}catch(e){}
+    if(!R||R.q!==q) return; q.listening=false;
+    rvqAnswer(!!heard&&align(pronWords(w.en),pronWords(heard),wordClose).every(Boolean),heard);
+  },
+  "rv-style":t=>{S.settings.rvStyle=t.dataset.v; save(); render()}
+};
+// words from the learner's work chat go into review on their own, ten a day so the day's list stays short
+// keys 1–4 pick an answer, Enter goes on (not while typing in a field)
+document.addEventListener("keydown",e=>{
+  if(route.name!=="review"||!R||!R.q||rvStyle()!=="quiz"||/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||"")) return;
+  if(R.q.done==null&&R.q.opts&&/^[1-4]$/.test(e.key)){const b=document.querySelectorAll(".rvq-o")[+e.key-1]; if(b){e.preventDefault(); b.click()}}
+  else if(R.q.done!=null&&e.key==="Enter"){e.preventDefault(); rvqNext()}
+});
+const AUTO_DECKS=["chatphr","chatbim","chatstruct"];
+function addAutoDeckWords(){
+  const done=Array.isArray(S.autoDecks)?S.autoDecks:[], todo=AUTO_DECKS.filter(id=>done.indexOf(id)<0); if(!todo.length) return;
+  const now=Date.now(), today=dayKey(); let i=0;
+  todo.forEach(id=>{const d=DECKS.find(x=>x.id===id); if(!d) return; d.words.forEach(w=>{if(!S.words[w[0]]){S.words[w[0]]={b:0,due:now+Math.floor(i/10)*DAY,fresh:today}; i++}})});
+  S.autoDecks=done.concat(todo); save();
+}
+
 /* ---------- back up / move progress ---------- */
 // Progress lives in one browser or one phone. A backup code is the whole of S as text the learner can copy into
 // notes or a chat: "EC1:" + base64 of deflate-compressed JSON where CompressionStream exists, else "EC0:" + base64 JSON.
@@ -17581,7 +17737,7 @@ async function acPush(m,time){
 // how each part of the progress is merged when both devices changed it since they last agreed
 const GS_RULE={"":"obj",lessons:"obj","lessons.*":"max",words:"obj","words.*":"srs",sents:"obj","sents.*":"srs",stats:"obj","stats.*":"obj",
   xpDay:"obj","xpDay.*":"add",xp:"add",pron:"add",songs:"obj","songs.tracks":"obj",yt:"obj",placement:"place",updatedAt:"max",
-  days:"set",badges:"set",mistakes:"set",custom:"set",exams:"set","songs.lists":"set","songs.recent":"set","yt.list":"set"};
+  days:"set",badges:"set",autoDecks:"set",mistakes:"set",custom:"set",exams:"set","songs.lists":"set","songs.recent":"set","yt.list":"set"};
 const gsJ=x=>JSON.stringify(x);
 const gsObj=x=>!!x&&typeof x==="object"&&!Array.isArray(x);
 function gsRule(path){if(GS_RULE[path]) return GS_RULE[path]; const i=path.lastIndexOf("."); return i>=0?(GS_RULE[path.slice(0,i)+".*"]||""):""}
@@ -18055,6 +18211,117 @@ SPEAK.push(
   ]}
 );
 
+/* ---------- from the learner's work chat: vocabulary and speaking (no chat text, names or project details) ---------- */
+DECKS.push(
+ {id:"chatstruct",title:"ศัพท์งานโครงสร้างจากแชต",th:"คำศัพท์งานออกแบบโครงสร้างที่วิศวกรสิงคโปร์ใช้ในกลุ่มแชตงาน",words:[
+  ["rebar","เหล็กเสริม (ในแชตมักเขียน rebars)","n.","The rebar at this beam end is too congested, so please use a bigger bar size.","เหล็กเสริมที่ปลายคานนี้แน่นเกินไป กรุณาใช้เหล็กขนาดใหญ่ขึ้น"],
+  ["starter bar","เหล็กหนวด / เหล็กเสียบที่ยื่นออกจากฐานหรือพื้นเพื่อต่อเสาหรือผนังชั้นถัดไป","n.","We will send the starter bar details for the lift core walls on Friday.","เราจะส่งรายละเอียดเหล็กหนวดของผนังแกนลิฟต์ในวันศุกร์"],
+  ["shear link","เหล็กปลอกรับแรงเฉือนในคาน (ในแชตบางทีเรียกสั้นๆ ว่า link)","n.","Please add more shear links near the support of the long span beam.","กรุณาเพิ่มเหล็กปลอกรับแรงเฉือนใกล้จุดรองรับของคานช่วงยาว"],
+  ["pile cap","ฐานรากหัวเสาเข็ม (ในแชตมักเขียนติดกันว่า pilecap)","n.","The pile cap under the core needs to be deeper to pass the shear check.","ฐานรากใต้แกนอาคารต้องลึกขึ้นเพื่อให้ผ่านการตรวจแรงเฉือน"],
+  ["pile group","กลุ่มเสาเข็มที่อยู่ใต้ฐานรากเดียวกัน","n.","After the column moved, we need to rearrange the pile group under it.","หลังจากเสาย้ายตำแหน่ง เราต้องจัดกลุ่มเสาเข็มใต้เสานั้นใหม่"],
+  ["load test","การทดสอบรับน้ำหนักของเสาเข็ม (เช่น PDA test หรือ static load test)","n.","Please show the load test locations on the piling plan near the boreholes.","กรุณาแสดงตำแหน่งทดสอบรับน้ำหนักเสาเข็มในแปลนเสาเข็มใกล้หลุมเจาะสำรวจ"],
+  ["core wall","ผนังแกนอาคาร เช่น ผนังรอบลิฟต์และบันได","n.","The core wall around the lift shaft runs from the base slab to the roof.","ผนังแกนรอบช่องลิฟต์ต่อเนื่องตั้งแต่พื้นฐานรากถึงหลังคา"],
+  ["storey","ชั้นของอาคาร (สะกดแบบอังกฤษ/สิงคโปร์ อเมริกันใช้ story)","n.","The third to sixth storeys are typical, so we can copy the same framing.","ชั้นสามถึงชั้นหกเป็นชั้นแบบเดียวกัน เราจึงใช้ผังโครงสร้างเดียวกันได้"],
+  ["framing plan","แปลนโครงสร้าง แสดงตำแหน่งเสา คาน พื้น และผนังของแต่ละชั้น","n.","I will check the level five framing plan and send my comments tomorrow.","ผมจะตรวจแปลนโครงสร้างชั้นห้าแล้วส่งคอมเมนต์ให้พรุ่งนี้"],
+  ["beam schedule","ตารางคาน แสดงขนาดและเหล็กเสริมของคานแต่ละตัว","n.","Please make sure every beam mark on the plan is listed in the beam schedule.","กรุณาตรวจให้แน่ใจว่าเครื่องหมายคานทุกตัวในแปลนมีอยู่ในตารางคาน"],
+  ["column loading","น้ำหนักที่เสาแต่ละต้นรับ (มักส่งเป็นตารางให้ผู้ตรวจหรือคนออกแบบเสาเข็ม)","n.","The column loading table should be sorted from the first column to the last.","ตารางน้ำหนักเสาควรเรียงตั้งแต่เสาต้นแรกถึงต้นสุดท้าย"],
+  ["superimposed dead load","น้ำหนักบรรทุกคงที่เพิ่มเติม เช่น พื้นผิว ฝ้า งานระบบ (ย่อว่า SDL)","n.","Use a superimposed dead load of one point five kPa for the office floor.","ใช้น้ำหนักบรรทุกคงที่เพิ่มเติมหนึ่งจุดห้ากิโลปาสคาลสำหรับพื้นสำนักงาน"],
+  ["punching shear","แรงเฉือนทะลุ (แรงที่เสาหรือเสาเข็มกดทะลุพื้นหรือฐานราก)","n.","The flat slab fails in punching shear, so we may need a drop panel.","พื้นไร้คานไม่ผ่านแรงเฉือนทะลุ เราอาจต้องเพิ่มแป้นหัวเสา"],
+  ["torsion","แรงบิด","n.","This curved edge beam carries torsion, so please check the torsion links.","คานขอบโค้งนี้รับแรงบิด กรุณาตรวจเหล็กปลอกรับแรงบิดด้วย"],
+  ["cantilever","ส่วนยื่น (คานหรือพื้นที่ยึดด้านเดียว ปลายอีกด้านลอย)","n.","The cantilever at the balcony is too long, so we should add a column.","ส่วนยื่นที่ระเบียงยาวเกินไป เราควรเพิ่มเสา"],
+  ["upstand beam","คานที่ยกตัวขึ้นเหนือระดับพื้น (คานคว่ำ)","n.","We will use an upstand beam at the slab edge to support the light wall.","เราจะใช้คานคว่ำที่ขอบพื้นเพื่อรับผนังเบา"],
+  ["downhang beam","คานที่ห้อยลงใต้พื้น (คานปกติที่ท้องคานต่ำกว่าพื้น)","n.","There is no space for an upstand here, so please draw a downhang beam.","ตรงนี้ไม่มีที่ทำคานคว่ำ กรุณาเขียนเป็นคานห้อยลงใต้พื้นแทน"],
+  ["sleeper wall","ผนังเตี้ยที่รองรับพื้นหรือบันไดจากด้านล่าง","n.","The staircase landing sits on a two hundred millimetre sleeper wall.","ชานพักบันไดวางอยู่บนผนังรองรับหนาสองร้อยมิลลิเมตร"],
+  ["hollow core slab","แผ่นพื้นสำเร็จรูปกลวง (ย่อว่า HCS)","n.","Please write the hollow core slab type and thickness clearly in the notes.","กรุณาเขียนชนิดและความหนาของแผ่นพื้นสำเร็จรูปกลวงให้ชัดเจนในหมายเหตุ"],
+  ["post-tensioned","อัดแรงภายหลัง (ย่อว่า PT เช่น PT beam, PT slab)","adj.","The specialist will design the post-tensioned beams on the ramp.","ผู้รับเหมาเฉพาะทางจะออกแบบคานอัดแรงภายหลังบนทางลาด"]
+ ]},
+ {id:"chatbim",title:"ศัพท์ BIM และไฟล์งานจากแชต",th:"คำศัพท์งานโมเดล แบบ และการรับส่งไฟล์ที่ใช้ในกลุ่มแชตงาน",words:[
+  ["parameter","พารามิเตอร์ / ช่องข้อมูลของชิ้นงานในโมเดล","n.","We can change the values, but we must not rename the parameters.","เราเปลี่ยนค่าได้ แต่ห้ามเปลี่ยนชื่อพารามิเตอร์"],
+  ["export settings","ค่าตั้งในการส่งออกไฟล์ (เช่น ส่งออกโมเดลเป็น IFC)","n.","Please use the same export settings for every model in this submission.","กรุณาใช้ค่าตั้งการส่งออกเดียวกันกับทุกโมเดลในการยื่นครั้งนี้"],
+  ["coordinates","พิกัด (ตำแหน่งของอาคารหรือจุดอ้างอิงบนพื้นที่จริง)","n.","Please check that the model coordinates match the site survey.","กรุณาตรวจว่าพิกัดของโมเดลตรงกับงานสำรวจพื้นที่จริง"],
+  ["true north","ทิศเหนือจริง (เทียบกับ project north ที่ตั้งให้แบบวางตรงกระดาษ)","n.","The plans use project north, but the model is set to true north.","แบบใช้ทิศเหนือของโครงการ แต่โมเดลตั้งไว้ที่ทิศเหนือจริง"],
+  ["revision cloud","เส้นเมฆแก้ไข วงรอบจุดที่เปลี่ยนในแบบ (ในแชตมักพูดว่า cloud เป็นกริยาได้ด้วย)","n.","Please add a revision cloud around every pile that has moved.","กรุณาวาดเส้นเมฆแก้ไขรอบเสาเข็มทุกต้นที่ย้ายตำแหน่ง"],
+  ["markup","การเขียนคอมเมนต์ลงบนแบบ เช่น วง ขีด หรือเขียนโน้ตบน PDF (ในแชตเขียน mark up)","n.","I have put my markup on the PDF, so please update the model to match.","ผมเขียนคอมเมนต์ลงบน PDF แล้ว กรุณาแก้โมเดลให้ตรงตามนั้น"],
+  ["submission","การยื่นแบบให้หน่วยงานหรือผู้ตรวจ (ต่างจาก review ที่ส่งให้ทีมตรวจภายในก่อน)","n.","Remove all the clouds before the final submission to the authority.","ลบเส้นเมฆทั้งหมดออกก่อนยื่นแบบชุดสุดท้ายให้หน่วยงาน"],
+  ["title block","กรอบชื่อแบบ (ช่องที่ระบุชื่อโครงการ เลขแบบ ผู้เขียน ผู้ตรวจ และวันที่)","n.","Please update the drawing number and date in the title block.","กรุณาแก้เลขแบบและวันที่ในกรอบชื่อแบบ"],
+  ["general notes","หมายเหตุทั่วไปของแบบ (เช่น เกรดคอนกรีต เกรดเหล็ก ระยะหุ้ม)","n.","The concrete grade in the general notes does not match the details.","เกรดคอนกรีตในหมายเหตุทั่วไปไม่ตรงกับแบบขยาย"],
+  ["callout","สัญลักษณ์อ้างอิงไปยังแบบขยาย หรือกรอบขยายส่วนหนึ่งของแบบ","n.","Add a callout at the stair so the reader can find the enlarged detail.","เพิ่มสัญลักษณ์อ้างอิงที่บันได เพื่อให้คนอ่านหาแบบขยายเจอ"],
+  ["cut section","รูปตัด (ตัดโมเดลหรือแบบเพื่อดูระดับและความสัมพันธ์ขององค์ประกอบ)","n.","Can you make a cut section through the ramp to show the level difference?","ช่วยทำรูปตัดผ่านทางลาดเพื่อแสดงความต่างระดับได้ไหม"],
+  ["overlay","ซ้อนแบบสองชุดเพื่อเทียบกัน (เช่น ซ้อนแบบงานระบบกับแบบโครงสร้าง)","v.","Please overlay the services layout on our piling plan and check for conflicts.","กรุณาซ้อนแบบงานระบบกับแปลนเสาเข็มของเราและตรวจจุดที่ขัดกัน"],
+  ["clash","จุดชนกันขององค์ประกอบในโมเดล (clash detection = การตรวจจุดชน)","n.","The duct has a clash with the beam, so one of them must move.","ท่อลมชนกับคาน ต้องย้ายอย่างใดอย่างหนึ่ง"],
+  ["legend","คำอธิบายสัญลักษณ์ในแบบ","n.","The symbol is already explained in the legend, so the extra text can go.","สัญลักษณ์นี้อธิบายไว้ในคำอธิบายสัญลักษณ์แล้ว จึงลบข้อความที่เกินออกได้"],
+  ["gridline","เส้นกริดอ้างอิงในแปลน (ในแชตเขียน grid line หรือย่อ GL)","n.","Please add dimensions between all the gridlines on this plan.","กรุณาใส่ระยะระหว่างเส้นกริดทุกเส้นในแปลนนี้"],
+  ["soft copy","ไฟล์ดิจิทัล (ตรงข้ามกับ hard copy ที่เป็นกระดาษ)","n.","Please send the soft copy of the report so I can add my signature.","กรุณาส่งไฟล์รายงานมาให้ ผมจะได้ใส่ลายเซ็น"],
+  ["template","แม่แบบ / ไฟล์ต้นแบบที่ใช้กรอกหรือเริ่มงาน","n.","Fill in the beam data using the spreadsheet template I shared.","กรอกข้อมูลคานโดยใช้ไฟล์แม่แบบที่ผมแชร์ไว้"],
+  ["version","รุ่นหรือฉบับของไฟล์ (เช่น V2, V3 ต่อท้ายชื่อไฟล์)","n.","Please make sure we are working on the latest version of the architect's model.","กรุณาตรวจให้แน่ใจว่าเราใช้โมเดลสถาปัตย์ฉบับล่าสุด"],
+  ["mapping","การจับคู่ข้อมูล เช่น จับคู่คอลัมน์ในตาราง Excel กับพารามิเตอร์ในโมเดล","n.","Once the mapping is ready, we can import the pile data into the model.","เมื่อการจับคู่ข้อมูลพร้อมแล้ว เราก็นำเข้าข้อมูลเสาเข็มลงโมเดลได้"],
+  ["drawing set","ชุดแบบ (full set = แบบครบทั้งชุด)","n.","Please compile the full drawing set with the drawing list for Monday.","กรุณารวบรวมแบบครบทั้งชุดพร้อมรายการแบบภายในวันจันทร์"]
+ ]},
+ {id:"chatphr",title:"ภาษาแชตงานแบบสิงคโปร์",th:"วลีและคำย่อที่ใช้บ่อยในแชตงานกับทีมสิงคโปร์ พร้อมความหมายแฝง",words:[
+  ["noted with thanks","รับทราบ ขอบคุณครับ/ค่ะ (ตอบรับสุภาพแบบสั้นที่สุด ใช้บ่อยมาก)","phr.","Noted with thanks, we will update the level two plan today.","รับทราบ ขอบคุณครับ เราจะแก้แปลนชั้นสองวันนี้"],
+  ["for your review","ส่งมาเพื่อให้คุณตรวจ (แนบท้ายเวลาส่งไฟล์ ยังไม่ใช่ฉบับสุดท้าย)","phr.","Attached is the revised core wall detail for your review.","แนบแบบขยายผนังแกนที่แก้แล้วมาให้ตรวจครับ"],
+  ["take note","โปรดจดจำไว้ / ระวังเรื่องนี้ด้วย (เตือนให้ใส่ใจ ไม่ได้แปลว่าให้จดลงกระดาษ)","phr.","Please take note that the roof beams use a different concrete grade.","โปรดทราบว่าคานหลังคาใช้เกรดคอนกรีตต่างจากที่อื่น"],
+  ["as below","ตามด้านล่างนี้ (ตามด้วยรายการหรือรูป)","phr.","Please update the items as below and resend the drawings.","กรุณาแก้รายการตามด้านล่างนี้แล้วส่งแบบใหม่มา"],
+  ["kindly","กรุณา (สุภาพกว่า please ใช้มากในอีเมลและแชตสิงคโปร์ เช่น kindly find attached)","adv.","Kindly find the updated pile layout in the link.","กรุณาดูแปลนเสาเข็มฉบับแก้ไขในลิงก์ครับ"],
+  ["pls advise","ช่วยแนะนำ / บอกด้วยว่าจะให้ทำอย่างไร (pls = please)","phr.","The duct clashes with the transfer beam, pls advise.","ท่อลมชนกับคานถ่ายแรง ช่วยแนะนำด้วยครับว่าจะทำอย่างไร"],
+  ["revert","ตอบกลับ (ในสิงคโปร์ revert = ตอบกลับ ไม่ใช่ย้อนกลับ เช่น will revert = จะตอบกลับมา)","v.","I will check the calculation and revert by tomorrow afternoon.","ผมจะตรวจรายการคำนวณแล้วตอบกลับภายในบ่ายพรุ่งนี้"],
+  ["shift accordingly","ขยับตามให้สอดคล้องกัน (เมื่อสิ่งหนึ่งย้าย ให้ย้ายสิ่งที่เกี่ยวข้องตามไปด้วย)","phr.","The column has moved, so please shift the piles accordingly.","เสาย้ายแล้ว กรุณาขยับเสาเข็มตามให้สอดคล้องกัน"],
+  ["counter check","ตรวจทานซ้ำ / ตรวจเทียบอีกรอบ (มักใช้เทียบกับอีกแหล่ง เช่น แบบสถาปัตย์)","v.","Please counter check the slab levels with the architectural model.","กรุณาตรวจเทียบระดับพื้นกับโมเดลสถาปัตย์อีกรอบ"],
+  ["round up","ปัดขึ้น (ปัดเศษเป็นจำนวนเต็มที่มากขึ้น)","v.","Round up the pile loads to the nearest ten kilonewtons.","ปัดน้ำหนักเสาเข็มขึ้นเป็นหลักสิบกิโลนิวตันที่ใกล้ที่สุด"],
+  ["aldy","แล้ว / เรียบร้อยแล้ว (ย่อจาก already ภาษาแชตสิงคโปร์ มักวางท้ายประโยค)","abbr.","The architect sent the new model aldy, can check?","สถาปนิกส่งโมเดลใหม่มาแล้ว ช่วยเช็กได้ไหม"],
+  ["FYI","เพื่อทราบ (for your information แจ้งให้รู้ ไม่ต้องทำอะไร)","abbr.","FYI, the site team will start piling at zone three next week.","เพื่อทราบ ทีมหน้างานจะเริ่มตอกเสาเข็มโซนสามสัปดาห์หน้า"],
+  ["FYA","เพื่อดำเนินการ (for your action ต่างจาก FYI ตรงที่ต้องลงมือทำ)","abbr.","FYA, please update the beam sizes based on the new loads.","เพื่อดำเนินการ กรุณาแก้ขนาดคานตามน้ำหนักใหม่"],
+  ["TMR","พรุ่งนี้ (ย่อจาก tomorrow)","abbr.","I will send the stair details TMR morning.","ผมจะส่งแบบขยายบันไดพรุ่งนี้เช้า"],
+  ["stay put","คงไว้ตามเดิมก่อน ยังไม่ต้องย้ายหรือเปลี่ยน","phr.","The client has not decided yet, so the columns stay put for now.","ลูกค้ายังไม่ตัดสินใจ ตอนนี้เสาให้คงไว้ตามเดิมก่อน"],
+  ["tally","ตรงกัน / สอดคล้องกัน (tally with = ตรงกับ)","v.","The beam marks on the plan must tally with the schedule.","เครื่องหมายคานในแปลนต้องตรงกับตาราง"],
+  ["furnish","จัดหาให้ / ส่งให้ (ภาษาทางการ เช่น furnish the calculations = ส่งรายการคำนวณมา)","v.","Please furnish the checker with the updated pile calculations.","กรุณาส่งรายการคำนวณเสาเข็มฉบับแก้ไขให้ผู้ตรวจ"],
+  ["as per","ตาม (as per my comments = ตามคอมเมนต์ของผม ใช้บ่อยมากในงาน)","prep.","We have revised the wall thickness as per the architect's drawings.","เราแก้ความหนาผนังตามแบบของสถาปนิกแล้ว"],
+  ["cater for","รองรับ / เผื่อไว้สำหรับ","phr.","The slab must cater for the extra load from the water tank.","พื้นต้องรองรับน้ำหนักที่เพิ่มขึ้นจากถังน้ำ"],
+  ["kick start","เริ่มต้นงานให้เดินหน้า","phr.","Send the first batch of drawings so the checker can kick start the review.","ส่งแบบชุดแรกไป ผู้ตรวจจะได้เริ่มตรวจได้"]
+ ]}
+);
+SPEAK.push(
+ {id:"sp25",lv:"B1",cat:"work",title:"ตอบแชตงานกับวิศวกร",en:"Replying in the work chat",th:"ตอบรับงานอย่างสุภาพ บอกว่าจะส่งงานเมื่อไร ส่งไฟล์พร้อมข้อความสั้นๆ บอกว่าแก้อะไรไปแล้ว และขอไฟล์หรือสิทธิ์เข้าถึงที่ต้องใช้",
+  items:[
+   {th:"ตอบรับว่ารับทราบแล้ว และบอกว่าจะแก้ตามที่เขามาร์กไว้",q:"Please update the beam sizes as per my markup.",kw:[["well noted","รับทราบแล้ว"],["as per","ตาม"]],frame:"___. We'll update it ___ your markup.",en:"Well noted. We'll update it as per your markup.",alts:["Noted, thanks. We'll update it as per your markup.","Got it. We'll update it based on your markup."],tip:"อย่าตอบแค่ Noted with thanks ทุกครั้ง ลองสลับใช้ Well noted หรือ Got it, thanks แล้วบอกต่อว่าจะทำอะไร"},
+   {th:"ตอบว่าได้ แล้วบอกว่าจะส่งให้ก่อนห้าโมงเย็นตามเวลาสิงคโปร์",q:"Can you send me the framing plan today?",kw:[["before","ก่อน"],["Singapore time","เวลาสิงคโปร์"]],frame:"Sure, I'll send it to you ___ five o'clock ___.",en:"Sure, I'll send it to you before five o'clock Singapore time.",alts:["Sure, I'll send it before five o'clock Singapore time.","Sure, you'll have it before five o'clock Singapore time."],tip:"บอกเวลาให้ชัดว่าเป็นเวลาไหน เพราะเวลาไทยช้ากว่าสิงคโปร์หนึ่งชั่วโมง"},
+   {th:"ตอบว่ายังไม่เสร็จ ตอนนี้กำลังทำอยู่ และจะส่งให้พรุ่งนี้แต่เช้า",q:"Is the pile cap drawing ready?",kw:[["not yet","ยังไม่"],["working on it","กำลังทำอยู่"],["first thing","เป็นอย่างแรก / แต่เช้า"]],frame:"___. We're ___ and will send it ___ tomorrow.",en:"Not yet. We're working on it and will send it first thing tomorrow.",alts:["Not yet. We're still working on it. We'll send it tomorrow morning."],tip:"อย่าพิมพ์ It still not finish ให้ใช้ It isn't finished yet หรือตอบสั้นๆ ว่า Not yet"},
+   {th:"ส่งไฟล์พร้อมบอกว่า นี่คือแปลนคานฉบับแก้ไข มีทั้ง PDF และ CAD ฝากเขาตรวจด้วย",kw:[["revised","ฉบับแก้ไข"],["for your review","ให้คุณตรวจ"]],frame:"Here's the ___ framing plan in PDF and CAD ___.",en:"Here's the revised framing plan in PDF and CAD for your review.",alts:["Please find the revised framing plan in PDF and CAD for your review.","Attached is the revised framing plan in PDF and CAD for your review."]},
+   {th:"บอกว่าแก้ขนาดคานแล้ว และมีผลแค่ชั้นสามเท่านั้น",kw:[["updated","แก้แล้ว"],["affected","ได้รับผลกระทบ"]],frame:"I've ___ the beam sizes. Only the third storey is ___.",en:"I've updated the beam sizes. Only the third storey is affected.",alts:["We've updated the beam sizes. Only the third storey is affected.","I've updated the beam sizes. It only affects the third storey."]},
+   {th:"ถามว่ามีโมเดลสถาปัตย์ที่ใหม่กว่านี้ไหม เพราะอันที่คุณมีเป็นของเดือนที่แล้ว",kw:[["newer","ใหม่กว่า"],["the one I have","อันที่ฉันมี"]],frame:"Is there a ___ architectural model? ___ is from last month.",en:"Is there a newer architectural model? The one I have is from last month.",alts:["Is there a newer architectural model? Mine is from last month."]},
+   {th:"ขอให้เขาแชร์โฟลเดอร์บนเซิร์ฟเวอร์สิงคโปร์ให้คุณ",kw:[["share","แชร์"],["server","เซิร์ฟเวอร์"]],frame:"Could you ___ the folder on the Singapore ___ with me?",en:"Could you share the folder on the Singapore server with me?",alts:["Can you share the folder on the Singapore server with me?","Could you share the Singapore server folder with me?"]},
+   {th:"ตอบว่าได้เลย ส่งลิงก์ใหม่ให้ แล้วบอกว่าลิงก์นี้ใช้ได้เจ็ดวัน",q:"Could you resend the download link? It's expired.",kw:[["new link","ลิงก์ใหม่"],["valid","ใช้ได้ / ยังไม่หมดอายุ"]],frame:"Sure. Here's a ___. It's ___ for seven days.",en:"Sure. Here's a new link. It's valid for seven days.",alts:["Sure, here's a new link. It works for seven days."]},
+   {th:"บอกว่าเพิ่งส่งอีเมลไปให้แล้ว และแนบไฟล์ CAD ไปด้วย",kw:[["just sent","เพิ่งส่ง"],["attached","แนบมา"]],frame:"I've ___ you an email with the CAD files ___.",en:"I've just sent you an email with the CAD files attached.",alts:["I just sent you an email with the CAD files attached.","I've just emailed you the CAD files."],tip:"เพิ่งส่งไปแล้ว ใช้ I've just sent หรือ I just sent อย่าพิมพ์ I just send"},
+   {th:"ตอบว่าไม่เป็นไร ถ้ามีคอมเมนต์อะไรเพิ่มอีก บอกได้เลย",q:"Thanks for the quick update.",kw:[["any more comments","คอมเมนต์เพิ่มเติม"],["let us know","บอกเรา"]],frame:"No problem. If you have ___, just ___.",en:"No problem. If you have any more comments, just let us know.",alts:["You're welcome. Any more comments, just let us know."]}
+  ]},
+ {id:"sp26",lv:"B1",cat:"work",title:"ถามและยืนยันรายละเอียดแบบ",en:"Checking drawing details",th:"ถามว่าต้องแสดงอะไรในแบบ แบบชุดนี้ส่งตรวจหรือยื่นจริง ขอให้ยืนยันการจัดวาง ชี้จุดที่ไม่ตรงกัน และเสนอทางเลือกอื่น",
+  items:[
+   {th:"ถามว่าต้องแสดงช่องเปิดนี้ในแบบด้วยไหม หรือแค่ให้ดูไว้เป็นข้อมูล",kw:[["show","แสดง"],["for reference","ไว้อ้างอิง / ไว้ดู"]],frame:"Do we need to ___ this opening, or is it just ___?",en:"Do we need to show this opening, or is it just for reference?",alts:["Do we need to show this opening on the drawing?","Should we show this opening, or is it just for reference?"]},
+   {th:"ถามว่าชุดนี้ส่งให้เขาตรวจก่อน หรือเป็นชุดที่ยื่นอย่างเป็นทางการ",q:"Can I have the complete drawing set by tomorrow?",kw:[["for your review","ให้คุณตรวจ"],["official submission","การยื่นอย่างเป็นทางการ"]],frame:"Is this set ___, or for the ___?",en:"Is this set for your review, or for the official submission?",alts:["Is this set for review or for submission?","Is it for your review, or for the official submission?"],tip:"submission เป็นคำนาม ส่วน submit เป็นคำกริยา อย่าพูด for submit ให้พูด for submission"},
+   {th:"ถามว่างั้นต้องเอาเมฆแก้ไขออกทั้งหมดใช่ไหม",q:"It's for the submission.",kw:[["remove","เอาออก"],["revision clouds","เมฆแก้ไข"]],frame:"So we should ___ all the ___, right?",en:"So we should remove all the revision clouds, right?",alts:["So should we remove all the revision clouds?","So we need to remove all the revision clouds, right?"]},
+   {th:"ถามว่าแบบสถาปัตย์ชุดวันที่แปดกรกฎาคม ยังเป็นชุดล่าสุดอยู่ไหม",kw:[["set","ชุด (แบบ)"],["latest","ล่าสุด"]],frame:"Is the architectural ___ from the eighth of July still the ___?",en:"Is the architectural set from the eighth of July still the latest?",alts:["Is the July eighth architectural set still the latest one?"]},
+   {th:"บอกว่าโอเค งั้นจะทำต่อโดยอิงตามชุดนั้นไปก่อน",q:"Yes, there's no newer set.",kw:[["go ahead","ทำต่อ"],["based on","อิงตาม"],["for now","ไปก่อน"]],frame:"Okay, then we'll ___ ___ that set ___.",en:"Okay, then we'll go ahead based on that set for now.",alts:["Okay, we'll proceed based on that set for now.","Okay, then we'll work on that set for now."],tip:"ถ้าหมายถึง 'ไปก่อน' ให้ใช้ for now ท้ายประโยค อย่าพูดแบบ We update this set first"},
+   {th:"บอกว่าตารางเสาระบุหกร้อย แต่ในแปลนแสดงเจ็ดร้อย",kw:[["schedule","ตาราง"],["says","ระบุว่า"],["shows","แสดง"]],frame:"The column ___ ___ six hundred, but the plan ___ seven hundred.",en:"The column schedule says six hundred, but the plan shows seven hundred.",alts:["The schedule says six hundred, but the plan shows seven hundred."],tip:"ตารางหรือแบบ 'ระบุว่า' ใช้ says ได้เลย เช่น The schedule says ... เป็นภาษาพูดที่เป็นธรรมชาติ"},
+   {th:"ส่งรูปการวางเข็มแบบใหม่ แล้วขอให้เขายืนยันว่าแบบนี้รับได้ไหม",kw:[["arrangement","การจัดวาง"],["acceptable","รับได้"]],frame:"Here's the new pile ___. Could you confirm if it's ___?",en:"Here's the new pile arrangement. Could you confirm if it's acceptable?",alts:["This is the new pile arrangement. Can you confirm it's okay?","Here's the new pile layout. Could you confirm if it's acceptable?"]},
+   {th:"เสนอว่าใช้โครงเหล็กแทนคอนกรีตได้ไหม เพราะช่วงค่อนข้างยาว",kw:[["steel framing","โครงเหล็ก"],["instead of","แทน"],["span","ช่วง (คาน)"]],frame:"Can we use ___ ___ RC, since the ___ is quite long?",en:"Can we use steel framing instead of RC, since the span is quite long?",alts:["Could we use steel framing instead of RC? The span is quite long."]},
+   {th:"ถามว่าลูกค้ายืนยันเรื่องพื้นยื่นแล้วหรือยัง",kw:[["confirmed","ยืนยันแล้ว"],["cantilever slab","พื้นยื่น"]],frame:"Has the client ___ the ___ yet?",en:"Has the client confirmed the cantilever slab yet?",alts:["Has the client decided on the cantilever slab yet?"],tip:"ถาม 'แล้วหรือยัง' ใช้ Has ... yet? อย่าพิมพ์ Client confirm already?"},
+   {th:"ถามว่าควรทำแปลน PT แยกต่างหาก หรือแสดงรวมไว้ในแปลนคาน",kw:[["separate","แยกต่างหาก"],["framing plan","แปลนคาน"]],frame:"Should we make a ___ PT plan, or show it on the ___?",en:"Should we make a separate PT plan, or show it on the framing plan?",alts:["Do we need a separate PT plan, or just the framing plan?"]}
+  ]},
+ {id:"sp27",lv:"B1",cat:"work",title:"อธิบายเหตุผลและเวลาที่ต้องใช้",en:"Explaining reasons and time needed",th:"อธิบายว่าทำไมจึงทำแบบนั้น ประเมินว่าต้องใช้เวลานานเท่าไร บอกว่าอะไรรวมไว้แล้วหรือยังไม่ได้แก้ และอธิบายปัญหาโปรแกรมหรือบัญชี",
+  items:[
+   {th:"ตอบว่าวางตามแบบสถาปัตย์ชุดล่าสุด",q:"Why did you put a column here?",kw:[["followed","ทำตาม"],["architectural drawings","แบบสถาปัตย์"]],frame:"We ___ the latest ___.",en:"We followed the latest architectural drawings.",alts:["We based it on the latest architectural drawings.","It follows the latest architectural drawings."]},
+   {th:"อธิบายว่าเพราะช่วงคานยาว และยังต้องรับผนังที่อยู่ด้านบนด้วย",q:"Why is this beam so deep?",kw:[["span","ช่วงคาน"],["carries","รับ (น้ำหนัก)"]],frame:"Because the ___ is long, and it also ___ the wall above.",en:"Because the span is long, and it also carries the wall above.",alts:["The span is long, and it also carries the wall above.","Because the span is long, and it also supports the wall above."]},
+   {th:"อธิบายว่าเพิ่มความลึกของฐานรากเข็ม เพราะคอมเมนต์ของผู้ตรวจแบบ",kw:[["increased","เพิ่ม"],["depth","ความลึก"],["checker's comment","คอมเมนต์ของผู้ตรวจแบบ"]],frame:"We ___ the pile cap ___ because of the ___.",en:"We increased the pile cap depth because of the checker's comment.",alts:["We increased the pile cap depth based on the checker's comment.","The checker commented, so we increased the pile cap depth."]},
+   {th:"อธิบายว่าจากผลคำนวณล่าสุด ต้องเพิ่มเข็มอีกสองต้น",kw:[["based on","จาก / อิงตาม"],["calculation","ผลคำนวณ"],["additional","เพิ่มเติม"]],frame:"___ the latest ___, we need two ___ piles.",en:"Based on the latest calculation, we need two additional piles.",alts:["Based on the latest calculation, we need two more piles.","According to the latest calculation, we need two more piles."],tip:"ใช้ two more piles อย่าพูด more two piles และอย่าลืมเติม s ที่ piles"},
+   {th:"ตอบว่าแบบใช้เวลาประมาณสองชั่วโมง แต่ไฟล์ IFC จะได้หลังเที่ยง",q:"How long do you need to update everything?",kw:[["about","ประมาณ"],["after lunch","หลังเที่ยง"]],frame:"___ two hours for the drawings, but the IFC will be ___.",en:"About two hours for the drawings, but the IFC will be after lunch.",alts:["Around two hours for the drawings, but the IFC will be after lunch.","About two hours for the drawings. The IFC will be after lunch."],tip:"สองชั่วโมงต้องเป็น two hours มี s เสมอ อย่าพิมพ์ two hour"},
+   {th:"ตอบว่างานออกแบบใกล้เสร็จแล้ว ส่วนแบบน่าจะเสร็จพรุ่งนี้",q:"Can you finish the design and the drawings today?",kw:[["almost finished","ใกล้เสร็จแล้ว"],["should","น่าจะ"]],frame:"The design is ___. The drawings ___ be ready tomorrow.",en:"The design is almost finished. The drawings should be ready tomorrow.",alts:["The design is nearly done. The drawings should be ready tomorrow."]},
+   {th:"อธิบายว่าการเช็กเข็มรับแรงเกินใช้เวลาอย่างน้อยสองวัน",kw:[["overstress check","การเช็กแรงเกิน"],["at least","อย่างน้อย"]],frame:"The pile ___ takes ___ two days.",en:"The pile overstress check takes at least two days.",alts:["The pile overstress check will take at least two days.","It takes at least two days to check the pile overstress."],tip:"ใช้เวลา พูดว่า It takes ... หรือ ... takes two days อย่าพิมพ์ is take time"},
+   {th:"บอกว่าชุดนี้รวมแปลนเข็มไว้แล้ว แต่ยังไม่ได้แก้รายละเอียดบันได",kw:[["includes","รวม"],["haven't updated","ยังไม่ได้แก้"]],frame:"This set ___ the piling plan, but we ___ the staircase details yet.",en:"This set includes the piling plan, but we haven't updated the staircase details yet.",alts:["This set includes the piling plan. The staircase details aren't updated yet."]},
+   {th:"บอกว่ายังไม่ได้รวมรายละเอียด PT เพราะยังรอผู้เชี่ยวชาญ PT ส่งมาอยู่",kw:[["included","รวมไว้"],["waiting for","รอ"],["specialist","ผู้เชี่ยวชาญเฉพาะทาง"]],frame:"The PT details aren't ___ yet. We're still ___ the ___.",en:"The PT details aren't included yet. We're still waiting for the specialist.",alts:["The PT details aren't included yet. We're still waiting for the PT specialist."]},
+   {th:"อธิบายว่าบัญชีโปรแกรมทำให้คุณหลุดออกจากระบบ ตอนนี้กำลังรอผู้ดูแลระบบแก้ให้",q:"Why haven't you uploaded the model?",kw:[["logged me out","ทำให้หลุดออกจากระบบ"],["admin","ผู้ดูแลระบบ"]],frame:"My software account ___. I'm waiting for the ___ to fix it.",en:"My software account logged me out. I'm waiting for the admin to fix it.",alts:["My account logged me out. I'm waiting for the admin to fix it.","I got logged out. I'm waiting for the admin to fix it."]}
+  ]}
+);
+
 /* ---------- routing ---------- */
 let route={name:"home",id:null};
 let L=null;   // lesson runtime
@@ -18101,7 +18368,7 @@ function render(){
   if(typeof ytKeep==="function"&&ytKeep()) return;
   if(typeof sgKeep==="function"&&sgKeep()) return;
   const V={account:viewAccount,home:viewHome,course:viewCourse,lesson:viewLesson,review:viewReview,teacher:viewTeacher,report:viewReport,placement:viewPlacement,exam:viewExamHub,examrun:viewExamRun,practice:viewPractice}[route.name]||viewHome;
-  registerWords();
+  registerWords(); addAutoDeckWords();
   $("#app").innerHTML=V();
   const cs=$(".stepper .is-current"); if(cs){const sc=cs.parentElement; sc.scrollLeft+=cs.getBoundingClientRect().left-sc.getBoundingClientRect().left-(sc.clientWidth-cs.offsetWidth)/2}
   document.querySelectorAll(".nav button").forEach(b=>{
@@ -18405,6 +18672,7 @@ function viewReview(){
   dailyNewWords();
   if(SR&&SR.queue.length) return sentCardHTML();
   const keys=Object.keys(S.words).filter(k=>WORDS[k]);
+  if(R&&(R.queue.length||R.sum)&&rvStyle()==="quiz") return rvQuizHTML();
   if(R&&R.queue.length){
     const w=WORDS[R.queue[0]], s=S.words[R.queue[0]];
     return '<div class="review-card"><div class="row" style="justify-content:space-between"><p class="muted">เหลือ '+R.queue.length+' คำ · ทบทวนแล้ว '+R.count+' คำ</p><button class="btn btn-sm btn-ghost" data-act="rv-mode">'+(S.settings.rvType?"โหมดดูคำ":"โหมดพิมพ์คำ")+'</button></div><div class="flash" style="margin-top:10px">'
@@ -18413,7 +18681,7 @@ function viewReview(){
       +(S.settings.rvType&&!R.revealed?'<div class="flash-th" style="font-size:22px">'+esc(w.th)+'</div>'+(w.ex?'<p class="flash-ex" lang="en" style="text-align:left;display:block">'+rvMask(w)+'</p>':'')
         :'<div class="flash-word" lang="en">'+esc(w.en)+'</div><div class="row" style="justify-content:center">'+sayBtn(w.en)+'</div>'+(S.settings.rvType&&R.typed!=null?'<div class="feedback '+(R.typedOk?"ok":"no")+'"><b>'+(R.typedOk?"พิมพ์ถูก!":"ยังไม่ถูก")+'</b><span>คุณพิมพ์: <span lang="en">'+esc(R.typed||"–")+'</span></span></div>':''))
       +(R.revealed?'<div class="flash-th">'+esc(w.th)+'</div>'+(w.ex?'<div class="flash-ex" style="text-align:left">'+sayBtn(w.ex)+'<div><p lang="en">'+esc(w.ex)+'</p>'+(w.exTh?'<p>'+esc(w.exTh)+'</p>':'')+'</div></div>':'')
-        +'<div class="grade-btns"><button class="btn" data-act="rv-grade" data-g="0">จำไม่ได้<small>เจออีกรอบวันนี้</small></button><button class="btn" data-act="rv-grade" data-g="1">พอจำได้<small>พรุ่งนี้</small></button><button class="btn btn-primary" data-act="rv-grade" data-g="2">จำได้แม่น<small style="color:inherit;opacity:.8">อีก '+INT[Math.min(s.b+1,6)]+' วัน</small></button></div>'
+        +srsBtns("rv-grade",s)
         :S.settings.rvType?'<label class="sr" for="rv-in">พิมพ์คำศัพท์ภาษาอังกฤษ</label><input id="rv-in" class="dict-in" lang="en" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="พิมพ์คำภาษาอังกฤษจากความหมาย…"><div class="row" style="margin-top:12px;justify-content:center"><button class="btn btn-primary" data-act="rv-type-check">ตรวจ</button><button class="btn btn-ghost" data-act="rv-type-check" data-skip="1">ไม่รู้ ดูคำตอบ</button></div>'
         :'<p class="muted" style="margin-top:14px">นึกความหมายในใจก่อน แล้วกดดูคำตอบ</p><button class="btn btn-primary" style="margin-top:14px;width:100%" data-act="rv-reveal">ดูคำตอบ</button>')
       +'</div><button class="btn btn-ghost" style="margin-top:14px" data-act="rv-end">พอแค่นี้ก่อน</button></div>';
@@ -18430,7 +18698,8 @@ function viewReview(){
   const hardSec='<section class="section"><h2 class="h3">คำยากของฉัน '+hard.length+' คำ</h2><p class="muted" style="margin-top:4px">กด ☆ ที่คำไหนก็ได้เพื่อเก็บไว้ทบทวนแยกตรงนี้ ทบทวนได้ทุกเมื่อ ไม่ต้องรอรอบ</p>'
     +(hard.length?'<div class="row" style="margin-top:10px"><button class="btn btn-primary" data-act="rv-hard">ทบทวนคำยาก '+hard.length+' คำ</button></div><ul class="deck-list" style="margin-top:10px">'+hard.map(k=>'<li>'+sayBtn(k)+'<span lang="en"><b>'+esc(k)+'</b></span><span class="muted">'+esc(WORDS[k].th)+'</span><button class="btn btn-sm btn-ghost" data-act="w-hard" data-w="'+esc(k)+'">เอาออก</button></li>').join("")+'</ul>':'<p style="margin-top:10px">ยังไม่มีคำยาก</p>')+'</section>';
   return head+'<div class="stats" style="margin-top:20px;max-width:560px"><div><b>'+due.length+'</b><span>ถึงรอบวันนี้</span></div><div><b>'+keys.length+'</b><span>คำที่เรียนแล้ว</span></div><div><b>'+mastered+'</b><span>จำได้แม่น</span></div></div>'
-   +'<div class="row" style="margin-top:16px">'+(due.length?'<button class="btn btn-primary" data-act="rv-start">เริ่มทบทวน '+due.length+' คำ</button>':'<button class="btn btn-primary" data-act="rv-extra">ทบทวนเพิ่ม (สุ่ม 10 คำ)</button><span class="muted">วันนี้ทบทวนครบแล้ว</span>')+'</div>'
+   +'<div class="tabs" role="group" aria-label="แบบการทบทวน" style="margin-top:16px">'+[["quiz","แบบตอบคำถาม"],["flip","แบบพลิกการ์ด"]].map(o=>'<button data-act="rv-style" data-v="'+o[0]+'" aria-pressed="'+(rvStyle()===o[0])+'">'+o[1]+'</button>').join("")+'</div>'
+   +'<div class="row" style="margin-top:12px">'+(due.length?'<button class="btn btn-primary" data-act="rv-start">เริ่มทบทวน '+due.length+' คำ</button>':'<button class="btn btn-primary" data-act="rv-extra">ทบทวนเพิ่ม (สุ่ม 10 คำ)</button><span class="muted">วันนี้ทบทวนครบแล้ว</span>')+'</div>'
    +newWordsHTML()+hardSec+sentSectionHTML()
    +fold("bank","คลังคำศัพท์ของฉัน",keys.length+" คำ"+(easyN?" · ตั้งว่าง่ายไป "+easyN+" คำ":""),()=>(easyN?'<p class="muted" style="margin:0 0 10px">คำที่ตั้งว่าง่ายไปจะไม่ถูกนำมาทบทวน กด “เอาคืน” ได้</p>':'')+'<div class="tbl-wrap"><table><thead><tr><th>คำศัพท์</th><th>ความหมาย</th><th>ความจำ</th><th>ทบทวนครั้งถัดไป</th><th></th></tr></thead><tbody>'+rows()+'</tbody></table></div>')+decksHTML();
 }
@@ -18555,11 +18824,8 @@ const ACT={
   "rv-reveal":()=>{R.revealed=true;render();Speech.say(WORDS[R.queue[0]].en)},
   "rv-grade":t=>{
     const g=+t.dataset.g, k=R.queue.shift(), s=S.words[k], now=Date.now();
-    if(g===0){s.b=0;s.due=now;R.queue.push(k)}
-    else if(g===1){s.b=Math.max(1,s.b);s.due=now+DAY}
-    else if(g===3){s.b=6;s.due=now+365*DAY;s.easy=true}
-    else{s.b=Math.min(s.b+1,6);s.due=now+INT[s.b]*DAY}
-    s.seen=now; R.count++; R.revealed=false; R.typed=null; S.xp+=1; bump("review"); markDay(); save();
+    srsApply(s,g); if(g===0) R.queue.splice(Math.min(R.queue.length,3+Math.floor(Math.random()*3)),0,k);
+    R.count++; R.revealed=false; R.typed=null; S.xp+=1; bump("review"); markDay(); save();
     if(!R.queue.length){R=null;toast("ทบทวนเสร็จแล้ว เก่งมาก")}
     render();
   },
@@ -18574,13 +18840,14 @@ const ACT={
   "reset-no":()=>{resetAsk=false;render()},
   "reset-yes":()=>{["email-drafts","exam-drafts","exam-progress"].forEach(k=>{try{localStorage.removeItem(k)}catch(e){}}); Object.keys(XD).forEach(k=>delete XD[k]); Object.keys(EMD).forEach(k=>delete EMD[k]); Object.keys(XP).forEach(k=>delete XP[k]); S=fresh();S.updatedAt=Date.now();save();resetAsk=false;L=null;R=null;toast("ล้างความคืบหน้าแล้ว");go("home")}
 };
-Object.assign(ACT,XACT,PACT,GACT,RACT,SACT,TACT,HACT,YACT,MACT,STACT,BZACT,BKACT,ACACT,SPACT,UXACT);
+Object.assign(ACT,XACT,PACT,GACT,RACT,SACT,TACT,HACT,YACT,MACT,STACT,BZACT,BKACT,ACACT,SPACT,UXACT,RVQACT);
 document.addEventListener("click",e=>{
   const t=e.target.closest("[data-act]"); if(!t||t.disabled) return;
   const f=ACT[t.dataset.act]; if(f){e.preventDefault(); f(t,e)}
 });
 document.addEventListener("submit",e=>{
   if(e.target.matches('[data-form="ac"]')){e.preventDefault(); acSubmit(e.target); return}
+  if(e.target.matches('[data-form="rvq"]')){e.preventDefault(); const v=(($("#rvq-in")||{}).value||"").trim(), w=R&&R.q&&WORDS[R.q.k]; if(!w) return; rvqAnswer(!!v&&(norm(v)===norm(w.en)||wordClose(norm(v),norm(w.en))),v); return}
   if(e.target.matches('[data-form^="sg"]')){e.preventDefault(); sgSubmit(e.target); return}
   if(e.target.matches('[data-form="ytadd"]')){
     e.preventDefault(); const id=ytParse(($("#yt-url")||{}).value);
