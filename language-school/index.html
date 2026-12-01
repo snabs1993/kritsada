@@ -7547,7 +7547,7 @@ const Speech={
   ok:!!NB||"speechSynthesis" in window, voices:[],
   init(){if(NB||!this.ok) return; const load=()=>{try{this.voices=speechSynthesis.getVoices().filter(x=>/^en[-_]/i.test(x.lang))}catch(e){}}; load(); try{speechSynthesis.addEventListener("voiceschanged",load)}catch(e){}},
   pick(i){const acc=S.settings.accent==="GB"?/en[-_]GB/i:/en[-_]US/i; let pref=this.voices.filter(x=>acc.test(x.lang)); if(!pref.length) pref=this.voices.filter(x=>/en[-_](US|GB)/i.test(x.lang)); const l=pref.length?pref:this.voices; return l.length?l[i%l.length]:null},
-  stop(){if(NB){NB.stopSpeak();return} if(this.ok) try{speechSynthesis.cancel()}catch(e){}},
+  stop(){if(NB){NB.stopSpeak();return} if(this.ok) try{if(speechSynthesis.speaking||speechSynthesis.pending){speechSynthesis.cancel(); this.cut=Date.now()}}catch(e){}},
   say(text,o){
     o=o||{};
     if(NB) return NB.speak(text,{rate:o.rate||(o.slow||S.settings.slow?0.7:(RATES[S.settings.rate]||0.95)),pitch:o.pitch||1}).catch(()=>{});
@@ -7559,7 +7559,13 @@ const Speech={
         u.rate=o.rate||(o.slow||S.settings.slow?0.72:(RATES[S.settings.rate]||0.95)); u.pitch=o.pitch||1;
         let done=false; const fin=()=>{if(!done){done=true;res()}};
         u.onend=fin; u.onerror=fin; setTimeout(fin,Math.max(2500,text.length*140));
-        speechSynthesis.speak(u);
+        // Safari drops an utterance queued right after cancel(), and one left pending blocks the next: clear it and
+        // wait a moment. The first utterance is spoken at once, inside the tap, which is what unlocks speech on iOS.
+        const go=()=>{try{speechSynthesis.resume(); speechSynthesis.speak(u)}catch(e){fin()}};
+        if(this.spoke&&(speechSynthesis.speaking||speechSynthesis.pending)){speechSynthesis.cancel(); this.cut=Date.now()}
+        const wait=this.spoke?Math.max(0,180-(Date.now()-(this.cut||0))):0;
+        this.spoke=true;
+        if(wait) setTimeout(go,wait); else go();
       }catch(e){res()}
     });
   }
@@ -17633,8 +17639,9 @@ const UXACT={
 /* ---------- word review as a quick quiz ---------- */
 // Instead of flip-and-grade, each card is a small question whose kind follows how well the word is known:
 // new words -> see the word or hear it and pick the meaning; known a little -> pick the English word from Thai or fill the
-// gap in the example; known well -> type it or say it. A right answer moves the word on (like "จำได้แม่น") and the next card
-// comes up by itself; a wrong one shows the answer with its example, and the word comes back later in the round.
+// gap in the example; known well -> type it or say it. A right answer moves the word on (like "จำได้แม่น"); the answer
+// card with its example stays until the learner taps next (no auto-advance: they want time to read). A wrong answer
+// shows the answer the same way, and the word comes back later in the round.
 // S.settings.rvStyle "flip" keeps the old flip cards.
 if(window.EC_TEST) window.EC_TEST.rv=()=>R&&R.q?{k:R.q.k,ans:R.q.ans,kind:R.q.kind}:null;   // tests read the right answer
 const RVQ_KIND={mean:"เลือกความหมาย",listen:"ฟังแล้วเลือกความหมาย",pick:"เลือกคำภาษาอังกฤษ",cloze:"เติมคำในประโยค",type:"พิมพ์คำ",say:"พูดคำนี้"};
@@ -17660,7 +17667,11 @@ function rvQuestion(k){
   if(kind==="pick"||kind==="cloze") Object.assign(q,rvOpts(k,"en",3));
   return q;
 }
-function rvCur(){if(!R||!R.queue.length) return null; if(!R.q||R.q.k!==R.queue[0]){R.q=rvQuestion(R.queue[0]); R.q.shown=Date.now(); if(R.q.kind!=="type"&&R.q.kind!=="say"&&R.q.kind!=="cloze"&&R.q.kind!=="pick") setTimeout(()=>{if(R&&R.q&&R.q.k===R.queue[0]&&R.q.done==null) Speech.say(WORDS[R.q.k].en)},250)} return R.q}
+function rvCur(){   // a new card is read aloud straight away, still inside the tap that opened it (iPad needs that)
+  if(!R||!R.queue.length) return null;
+  if(!R.q||R.q.k!==R.queue[0]){R.q=rvQuestion(R.queue[0]); R.q.shown=Date.now(); if(R.q.kind==="mean"||R.q.kind==="listen") Speech.say(WORDS[R.q.k].en)}
+  return R.q;
+}
 function rvQuizHTML(){
   if(R.total==null){R.total=R.queue.length; R.right=0; R.missed=[]}
   if(R.sum){
@@ -17697,7 +17708,6 @@ function rvqAnswer(ok,typed){
   if(ok){if(!R.missed.includes(k)) R.right++; R.combo=(R.combo||0)+1} else {R.missed.push(k); R.combo=0}
   S.xp+=ok?2:1; bump("review"); markDay(); save();
   render(); Speech.say(WORDS[k].en);
-  if(ok){const tok=R.q; setTimeout(()=>{if(R&&R.q===tok&&tok.done&&!tok.hold&&route.name==="review") ACT["rvq-next"]()},q.kind==="type"||q.kind==="say"?1800:1400)}
 }
 function rvqNext(){
   if(!R||!R.q||R.q.done==null) return;
