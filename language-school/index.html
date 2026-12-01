@@ -7550,7 +7550,16 @@ function srsBtns(act,c){
 const Speech={
   ok:!!NB||"speechSynthesis" in window, voices:[],
   init(){if(NB||!this.ok) return; const load=()=>{try{this.voices=speechSynthesis.getVoices().filter(x=>/^en[-_]/i.test(x.lang))}catch(e){}}; load(); try{speechSynthesis.addEventListener("voiceschanged",load)}catch(e){}},
-  pick(i){const acc=S.settings.accent==="GB"?/en[-_]GB/i:/en[-_]US/i; let pref=this.voices.filter(x=>acc.test(x.lang)); if(!pref.length) pref=this.voices.filter(x=>/en[-_](US|GB)/i.test(x.lang)); const l=pref.length?pref:this.voices; return l.length?l[i%l.length]:null},
+  // Safari on iPad/iPhone lists novelty voices (Albert, Bubbles, Zarvox…) and voices that are not downloaded, and a
+  // voice that is not installed says nothing. Use well-known voices only; with none, leave the choice to the system.
+  NOVELTY:/^(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|kathy|ralph|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley)\b/i,
+  GOOD:/samantha|alex|ava|allison|susan|tom|nicky|aaron|evan|joelle|noelle|zoe|daniel|karen|moira|serena|kate|arthur|martha|oliver|tessa|rishi|catherine|gordon|google|microsoft/i,
+  pick(i){
+    const acc=S.settings.accent==="GB"?/en[-_]GB/i:/en[-_]US/i, ok=this.voices.filter(x=>!this.NOVELTY.test(x.name)&&this.GOOD.test(x.name));
+    let pref=ok.filter(x=>acc.test(x.lang)); if(!pref.length) pref=ok.filter(x=>/en[-_](US|GB)/i.test(x.lang));
+    pref.sort((a,b)=>(b.localService?1:0)-(a.localService?1:0));
+    return pref.length?pref[i%pref.length]:null;
+  },
   stop(){if(NB){NB.stopSpeak();return} if(this.ok) try{if(speechSynthesis.speaking||speechSynthesis.pending){speechSynthesis.cancel(); this.cut=Date.now()}}catch(e){}},
   say(text,o){
     o=o||{};
@@ -7565,7 +7574,12 @@ const Speech={
         u.onend=fin; u.onerror=fin; setTimeout(fin,Math.max(2500,text.length*140));
         // Safari drops an utterance queued right after cancel(), and one left pending blocks the next: clear it and
         // wait a moment. The first utterance is spoken at once, inside the tap, which is what unlocks speech on iOS.
-        const go=()=>{try{speechSynthesis.resume(); speechSynthesis.speak(u)}catch(e){fin()}};
+        // if the chosen voice does not start within a second (not installed), speak again with the system voice
+        let started=false; u.onstart=()=>{started=true};
+        const plain=()=>{if(started||done||!u.voice||speechSynthesis.speaking&&!speechSynthesis.pending) return; try{speechSynthesis.cancel(); const v=new SpeechSynthesisUtterance(text); v.lang=u.lang; v.rate=u.rate; v.pitch=u.pitch; v.onend=fin; v.onerror=fin; this.cur=v; speechSynthesis.speak(v); this.bad=(this.bad||{}); this.bad[u.voice.name]=1}catch(e){}};
+        if(vc&&this.bad&&this.bad[vc.name]) u.voice=null;
+        this.cur=u;   // keep a reference: Safari can drop an utterance that is garbage-collected mid-speech
+        const go=()=>{try{speechSynthesis.resume(); speechSynthesis.speak(u); setTimeout(plain,1100)}catch(e){fin()}};
         if(this.spoke&&(speechSynthesis.speaking||speechSynthesis.pending)){speechSynthesis.cancel(); this.cut=Date.now()}
         const wait=this.spoke?Math.max(0,180-(Date.now()-(this.cut||0))):0;
         this.spoke=true;
