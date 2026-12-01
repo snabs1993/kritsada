@@ -622,6 +622,10 @@ body{margin:0}
 .sp-ok{color:var(--green);font-weight:600}
 .sp-mic.on{background:var(--red);border-color:var(--red);color:#fff}
 .sp-self{margin-top:14px;display:flex;flex-direction:column;gap:6px}.sp-self .row{gap:8px;flex-wrap:wrap}
+/* lesson update bar */
+.ota-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 16px;padding:10px 12px;border:1px solid var(--ink);border-radius:14px;background:var(--surface)}
+.ota-bar>span{flex:1;min-width:140px;display:flex;flex-direction:column}
+.ota-bar small{color:var(--ink-3);font-size:13px}
 /* word review quiz */
 .rvq-top{display:flex;align-items:center;gap:10px}.rvq-top .bar{flex:1;margin:0}
 .rvq-flash{text-align:center}
@@ -7777,9 +7781,15 @@ async function otaCheck(manual){
   try{r=await NB.checkUpdate()}catch(e){}
   OTA.checking=false; OTA.status=r.status;
   try{OTA.pending=await NB.pendingVersion()}catch(e){}
-  if(r.status==="downloaded") toast("ดาวน์โหลดบทเรียนเวอร์ชันใหม่แล้ว จะใช้เมื่อเปิดแอปครั้งถัดไป");
+  OTA.last=Date.now();
+  if(r.status==="downloaded"||OTA.pending){if(route.name!=="lesson"&&!(typeof gsTyping==="function"&&gsTyping())) render()}
   else if(manual) toast({latest:"บทเรียนเป็นเวอร์ชันล่าสุดแล้ว",offline:"ไม่มีอินเทอร์เน็ต ลองใหม่เมื่อต่อเน็ตแล้ว","needs-app":"เวอร์ชันใหม่ต้องติดตั้งแอปใหม่ ดูวิธีในหน้า GitHub"}[r.status]||"ตรวจหาอัปเดตไม่สำเร็จ ลองใหม่อีกครั้ง");
   if(route.name==="report") render();
+}
+// a downloaded update waits until the app restarts; say so on every page with a button, a toast was too easy to miss
+function otaBar(){
+  if(!NB||!OTA.pending||OTA.hide) return "";
+  return '<div class="ota-bar" role="status"><span><b>มีบทเรียนเวอร์ชันใหม่</b><small>'+esc(otaDate(OTA.pending))+'</small></span><button class="btn btn-primary btn-sm" data-act="ota-apply">อัปเดตตอนนี้</button><button class="btn btn-ghost btn-sm" data-act="ota-later" aria-label="ไว้ทีหลัง">ไว้ทีหลัง</button></div>';
 }
 function otaSection(){
   if(!NB||!NB.running) return "";
@@ -7793,6 +7803,7 @@ async function initNative(){
   if(!NB) return;
   if(NB.bootOk) NB.bootOk();
   setTimeout(()=>otaCheck(false),2500);
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&Date.now()-(OTA.last||0)>20*60000) otaCheck(false)});   // back from the background: look again
   NB.onBack(()=>{
     if(route.name==="home") NB.exit();
     else if(route.name==="lesson"||route.name==="placement") go("course");
@@ -18475,7 +18486,7 @@ function render(){
   if(typeof sgKeep==="function"&&sgKeep()) return;
   const V={account:viewAccount,home:viewHome,course:viewCourse,lesson:viewLesson,review:viewReview,teacher:viewTeacher,report:viewReport,placement:viewPlacement,exam:viewExamHub,examrun:viewExamRun,practice:viewPractice}[route.name]||viewHome;
   registerWords(); addAutoDeckWords();
-  $("#app").innerHTML=V();
+  $("#app").innerHTML=otaBar()+V();
   const cs=$(".stepper .is-current"); if(cs){const sc=cs.parentElement; sc.scrollLeft+=cs.getBoundingClientRect().left-sc.getBoundingClientRect().left-(sc.clientWidth-cs.offsetWidth)/2}
   document.querySelectorAll(".nav button").forEach(b=>{
     const n=route.name, talk=n==="teacher"||(n==="practice"&&/^(talk|shadow|yt|speak|scene|phrasebook|pb\.|stress)/.test(route.id||"")), to=b.dataset.to;
@@ -18939,6 +18950,7 @@ const ACT={
   "rv-end":()=>{R=null;render()},
   pron:t=>pronounce(t.dataset.text),
   "ota-check":()=>otaCheck(true),
+  "ota-later":()=>{OTA.hide=true; render()},
   "ota-apply":()=>{S.updatedAt=Date.now();NB.save(JSON.stringify(S)).catch(()=>{}).then(()=>NB.applyUpdate())},
   tmode:t=>{teacherMode=t.dataset.m;render()},
   suggest:t=>{const el=$("[data-chat]"); if(el&&el._fill) el._fill(t.dataset.text)},
